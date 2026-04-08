@@ -1,0 +1,1659 @@
+<!DOCTYPE html> 
+
+<html lang="es"> 
+
+<head> 
+
+<meta charset="UTF-8"> 
+
+<meta name="viewport" content="width=device-width, initial-scale=1.0"> 
+
+<title>PvZ: Edición Bloques</title> 
+
+<style> 
+
+body, html { margin: 0; padding: 0; overflow: hidden; font-family: Arial, sans-serif; background: #222; height: 100%; } 
+
+#pvz-jsfiddle-replica-container { width: 800px; height: 600px; border: 4px solid #000; margin: 20px auto; position: relative; background: black; user-select: none; } 
+
+.screen { width: 100%; height: 100%; position: absolute; top: 0; left: 0; display: none; } 
+
+.screen.active { display: block; } 
+
+ 
+
+/* Menú */ 
+
+#tombstone-menu { position: absolute; top: 150px; left: 50%; transform: translateX(-50%); width: 300px; display: flex; flex-direction: column; gap: 20px; } 
+
+.tombstone { background: #666; color: white; border: 4px solid #444; padding: 15px; text-align: center; font-weight: bold; cursor: pointer; border-radius: 10px; } 
+
+.tombstone:hover { background: #888; } 
+
+.tombstone.start-adventure { background: #a00; } 
+
+ 
+
+/* Entidades Visuales (Los "Dibujos") */ 
+
+.entity-visual { display: flex; align-items: center; justify-content: center; font-weight: bold; color: white; text-shadow: 1px 1px 0 #000; border: 2px solid rgba(0,0,0,0.5); box-sizing: border-box; } 
+
+.sun-visual { background: #ffd700; color: #b8860b; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-weight: bold; border: 2px solid #b8860b; } 
+
+.projectile-visual { background: #32cd32; border-radius: 50%; border: 2px solid #006400; } 
+
+ 
+
+/* UI de Juego */ 
+
+#game-info-bar { position: absolute; top: 0; left: 0; width: 100%; height: 35px; background: rgba(0,0,0,0.8); color: white; display: flex; justify-content: space-between; align-items: center; padding: 0 10px; box-sizing: border-box; z-index: 100; } 
+
+#sun-count-container { display: flex; align-items: center; gap: 10px; font-size: 20px; } 
+
+#plant-picker-bar { position: absolute; top: 35px; left: 0; width: 80px; height: calc(100% - 35px); background: #333; padding: 5px; box-sizing: border-box; display: flex; flex-direction: column; gap: 10px; z-index: 100; } 
+
+.plant-card { width: 100%; height: 60px; background: #555; border: 3px solid #222; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; } 
+
+.plant-card.selected { border-color: #ffd700; background: #777; } 
+
+.plant-card.disabled { opacity: 0.5; cursor: not-allowed; } 
+
+ 
+
+/* Césped y Cuadrícula */ 
+
+#lawn-grid-container { position: absolute; top: 35px; left: 80px; width: 720px; height: 565px; cursor: crosshair; } 
+
+#lawn-visual-grid { position: absolute; width: 100%; height: 100%; display: grid; grid-template-columns: repeat(9, 1fr); grid-template-rows: repeat(5, 1fr); pointer-events: none; } 
+
+.grid-cell-visual { border: 1px dashed rgba(255,255,255,0.2); box-sizing: border-box; } 
+
+ 
+
+/* Capa de Entidades (Zombis, Plantas, Proyectiles) */ 
+
+#entities-layer { position: absolute; width: 100%; height: 100%; pointer-events: none; /* ESTO ARREGLA EL BUG. NADA AQUÍ BLOQUEA EL CLIC */ } 
+
+.game-entity { position: absolute; pointer-events: none; } /* Aseguramos doblemente que no bloqueen */ 
+
+.sun-drop { position: absolute; cursor: pointer; pointer-events: auto; /* Los soles SÍ se pueden hacer clic */ z-index: 200; } 
+
+ 
+
+/* Efectos */ 
+
+.pumba-text { position: absolute; font-weight: bold; font-size: 30px; color: red; text-shadow: 2px 2px 0 #fff; animation: pop 1s forwards; pointer-events: none; } 
+
+@keyframes pop { 0% { transform: scale(0.5); opacity: 1; } 100% { transform: scale(1.5); opacity: 0; } } 
+
+ 
+
+/* Almanaque */ 
+
+.almanac-container { padding: 20px; height: 100%; box-sizing: border-box; display: flex; flex-direction: column; } 
+
+.almanac-split { display: flex; gap: 20px; flex: 1; margin-top: 20px;} 
+
+#almanac-plant-grid { flex: 1; display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; align-content: start; } 
+
+#almanac-plant-detail { flex: 1; display: flex; flex-direction: column; align-items: center; } 
+
+</style> 
+
+</head> 
+
+<body> 
+
+ 
+
+<div id="pvz-jsfiddle-replica-container"> 
+
+ 
+
+  <div id="main-menu-screen" class="screen active" style="background: #4a752c;"> 
+
+    <h1 style="text-align:center; color:white; padding-top:20px; text-shadow: 2px 2px black;">PvZ: Edición Bloques</h1> 
+
+    <div id="tombstone-menu"> 
+
+      <div class="tombstone start-adventure active" onclick="startGameMode('Adventure')">INICIAR AVENTURA</div> 
+
+      <div class="tombstone mini-games" onclick="startGameMode('Mini-Games')">MINI-JUEGOS</div> 
+
+      <div class="tombstone puzzle" onclick="toggleScreen('main-menu-screen', 'almanac-screen')">ALMANAQUE</div> 
+
+    </div> 
+
+    <div id="pre-release-build">Cero Imágenes - Clics Arreglados</div> 
+
+  </div> 
+
+ 
+
+  <div id="almanac-screen" class="screen" style="background: #222;"> 
+
+    <div class="almanac-container"> 
+
+      <h2>Índice de Plantas</h2> 
+
+      <div class="almanac-split"> 
+
+        <div id="almanac-plant-grid"></div> 
+
+        <div id="almanac-plant-detail" style="background:#ddd; color:black; padding:10px;"> 
+
+          <div id="almanac-detail-visual" class="entity-visual" style="margin:0 auto; width:64px; height:64px;"></div> 
+
+          <h3 id="almanac-detail-name" style="text-align:center;"></h3> 
+
+          <p id="almanac-detail-desc"></p> 
+
+          <p id="almanac-detail-stats" style="font-weight:bold;"></p> 
+
+        </div> 
+
+      </div> 
+
+      <button class="back-button" onclick="toggleScreen('almanac-screen', 'main-menu-screen')">Volver</button> 
+
+    </div> 
+
+  </div> 
+
+ 
+
+  <div id="game-screen" class="screen" style="background: #3c5e22;"> 
+
+    <div id="game-info-bar"> 
+
+      <div id="sun-count-container"> 
+
+        <div class="sun-visual" style="width:20px; height:20px;">S</div> 
+
+        <span id="sun-count">200</span> 
+
+      </div> 
+
+      <div id="level-wave-counter"></div> 
+
+    </div> 
+
+    <div id="plant-picker-bar"></div> 
+
+    <div id="lawn-grid-container"> 
+
+      <div id="lawn-visual-grid"></div> 
+
+      <div id="entities-layer"></div> 
+
+    </div> 
+
+  </div> 
+
+ 
+
+  <div id="win-screen" class="screen" style="background: #111;"> 
+
+    <div class="win-container"> 
+
+      <h1 style="color: gold; font-size: 50px;">¡GANASTE!</h1> 
+
+      <button onclick="toggleScreen('win-screen', 'main-menu-screen')">Volver al Menú</button> 
+
+    </div> 
+
+  </div> 
+
+ 
+
+</div> 
+
+ 
+
+<script> 
+
+const SCREEN_W = 800, SCREEN_H = 600, LAWN_X = 80, LAWN_Y = 35; 
+
+const COLS = 9, ROWS = 5; 
+
+const CELL_W = (SCREEN_W - LAWN_X) / COLS;  
+
+const CELL_H = (SCREEN_H - LAWN_Y) / ROWS;  
+
+ 
+
+let sunCounter = 50, levelState = { currentLevel: 1, currentWave: 0, entities: [], suns: [], running: false, waveTimer: null, isZombiesMode: false }; 
+
+let selectedPlant = null, plantCardsUnlocked = []; 
+
+let maxUnlockedLevel = 1;  
+
+let isShovelSelected = false; 
+
+ 
+
+// === BASES DE DATOS DE IMÁGENES SEGURAS === 
+
+const GITHUB_BASE = "https://raw.githubusercontent.com/GeeeekExplorer/PVZ/master/images/"; 
+
+const FANDOM_BASE = "https://static.wikia.nocookie.net/plantsvszombies/images/"; 
+
+ 
+
+// === NUEVOS ESTILOS PARA EFECTOS === 
+
+const style = document.createElement('style'); 
+
+style.innerHTML = ` 
+
+@keyframes particle-fade { 
+
+  to { transform: translate(var(--x), var(--y)) scale(0); opacity: 0; } 
+
+} 
+
+.particle { 
+
+  position: absolute; width: 6px; height: 6px; border-radius: 50%; pointer-events: none; z-index: 1001; 
+
+  animation: particle-fade 0.6s ease-out forwards; 
+
+} 
+
+.damage-flash { filter: brightness(3) !important; } 
+
+.zombie-death {  
+
+  transition: transform 0.5s, opacity 0.5s;  
+
+  transform: rotate(90deg) translateY(20px) !important;  
+
+  opacity: 0 !important;  
+
+  pointer-events: none; 
+
+} 
+
+`; 
+
+document.head.appendChild(style); 
+
+ 
+
+function createParticles(x, y, color, count = 5) { 
+
+    const layer = document.getElementById('entities-layer'); 
+
+    if(!layer) return; 
+
+    for (let i = 0; i < count; i++) { 
+
+        const p = document.createElement('div'); 
+
+        p.className = 'particle'; 
+
+        p.style.backgroundColor = color; 
+
+        p.style.left = x + 'px'; 
+
+        p.style.top = y + 'px'; 
+
+        p.style.setProperty('--x', (Math.random() * 40 - 20) + 'px'); 
+
+        p.style.setProperty('--y', (Math.random() * 40 - 20) + 'px'); 
+
+        layer.appendChild(p); 
+
+        setTimeout(() => p.remove(), 600); 
+
+    } 
+
+} 
+
+ 
+
+// === TRUCO DE DESBLOQUEO DE NIVELES (12345) === 
+
+let cheatBuffer = ""; 
+
+window.addEventListener('keydown', (e) => { 
+
+    cheatBuffer += e.key; 
+
+    if (cheatBuffer.length > 5) cheatBuffer = cheatBuffer.slice(-5); 
+
+    if (cheatBuffer === "12345") { 
+
+        maxUnlockedLevel = 5; 
+
+        alert("¡Código Aceptado! Todos los niveles han sido desbloqueados."); 
+
+        const selector = document.getElementById('level-selector-overlay'); 
+
+        if (selector && selector.style.display !== 'none') { 
+
+            selector.style.display = 'none'; 
+
+            showLevelSelector(); 
+
+        } 
+
+    } 
+
+}); 
+
+ 
+
+let plantCooldowns = { 'Peashooter': 0, 'Sunflower': 0, 'Wall-nut': 0, 'CherryBomb': 0, 'Repeater': 0, 'PotatoMine': 0, 'SnowPea': 0 }; 
+
+ 
+
+const PLANTS = { 
+
+  'Peashooter': { cost: 100, hp: 100, atkRate: 1500, dmg: 20, img: GITHUB_BASE + 'Peashooter.gif', cd: 7000 }, 
+
+  'Sunflower':  { cost: 50,  hp: 100, atkRate: 26000, dmg: 0,  img: GITHUB_BASE + 'SunFlower.gif', cd: 6000 }, 
+
+  'Wall-nut':   { cost: 50,  hp: 1000, atkRate: 0,    dmg: 0,  img: GITHUB_BASE + 'WallNut.gif', cd: 15000 }, 
+
+  'PotatoMine': { cost: 25,  hp: 100, atkRate: 0,    dmg: 1000, img: GITHUB_BASE + 'PotatoMine.gif', cd: 15000 }, 
+
+  'CherryBomb': { cost: 200, hp: 100, atkRate: 0,    dmg: 1200, img: GITHUB_BASE + 'CherryBomb.gif', cd: 20000 }, 
+
+  'Repeater':   { cost: 200, hp: 100, atkRate: 1500, dmg: 20, img: GITHUB_BASE + 'Repeater.gif', cd: 8000 }, 
+
+  'SnowPea':    { cost: 175, hp: 100, atkRate: 1500, dmg: 20, img: GITHUB_BASE + 'SnowPea.gif', cd: 7000 } 
+
+}; 
+
+ 
+
+// === DATOS DE ZOMBIS CORREGIDOS === 
+
+const ZOMBIES = { 
+
+  'Normal':          { hp: 100, speed: 0.20, dmg: 10, img: GITHUB_BASE + 'ZombieWalk1.gif', imgAttack: GITHUB_BASE + 'ZombieAttack.gif', imgLostArm: GITHUB_BASE + 'ZombieLostArm.gif', imgLostArmAttack: GITHUB_BASE + 'ZombieLostArmAttack.gif', cost: 50 }, 
+
+  'Cone':            { hp: 250, speed: 0.18, dmg: 10, img: 'https://static.wikia.nocookie.net/plantsvszombies/images/2/23/Conehead_Zombie_PvZA.png', imgAttack: 'https://static.wikia.nocookie.net/plantsvszombies/images/2/23/Conehead_Zombie_PvZA.png', size: 65, cost: 100 }, 
+
+  'Bucket':          { hp: 500, speed: 0.12, dmg: 10, img: 'https://static.wikia.nocookie.net/plantsvszombies/images/c/c2/Buckethead_Zombie.png', imgAttack: 'https://static.wikia.nocookie.net/plantsvszombies/images/c/c2/Buckethead_Zombie.png', size: 65, cost: 150 }, 
+
+  'Imp':             { hp: 100, speed: 0.35, dmg: 5,  img: FANDOM_BASE + 'b/b7/Imp_pvz_1.gif', size: 32, cost: 25 }, 
+
+  'Football':        { hp: 800, speed: 0.35, dmg: 20, img: GITHUB_BASE + 'FootballZombieWalk.gif', imgAttack: GITHUB_BASE + 'FootballZombieAttack.gif', size: 65, cost: 200 }, 
+
+  'Boss':            { hp: 4000, speed: 0.12, dmg: 10, img: FANDOM_BASE + 'e/e9/Gargantuar_Walk.gif', size: 100 }, 
+
+  'EnragedFootball': { hp: 1200, speed: 0.525, dmg: 30, img: FANDOM_BASE + 'f/f3/Giga_football_zombie.png', size: 65, cost: 300 }  
+
+}; 
+
+ 
+
+const LEVELS = { 
+
+  1: { waves: 3, z: ['Normal', 'Cone'] }, 
+
+  2: { waves: 3, z: ['Normal', 'Cone', 'Bucket'] }, 
+
+  3: { waves: 3, z: ['Normal', 'Cone', 'Bucket'] }, 
+
+  4: { waves: 3, z: ['Normal', 'Cone', 'Imp'] }, 
+
+  5: { waves: 3, z: ['Normal', 'Cone', 'Bucket', 'Football'] } 
+
+}; 
+
+ 
+
+window.onload = () => { buildVisualGrid(); updateAlmanac(); }; 
+
+ 
+
+function toggleScreen(hide, show) { 
+
+  document.getElementById(hide).classList.remove('active'); 
+
+  document.getElementById(show).classList.add('active'); 
+
+  if(show === 'main-menu-screen') stopGame(); 
+
+} 
+
+ 
+
+window.startGameMode = function(mode) { 
+
+  if (!mode) return showLevelSelector(); 
+
+  let m = mode.toString().toLowerCase(); 
+
+  if (m.includes('mini') || m.includes('juego')) return showMinigamesSelector(); 
+
+  showLevelSelector(); 
+
+}; 
+
+ 
+
+function showMinigamesSelector() { 
+
+  let selector = document.getElementById('minigames-selector-overlay'); 
+
+  if (!selector) { 
+
+      selector = document.createElement('div'); 
+
+      selector.id = 'minigames-selector-overlay'; 
+
+      selector.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; color:white;'; 
+
+      document.getElementById('pvz-jsfiddle-replica-container').appendChild(selector); 
+
+  } 
+
+  selector.style.display = 'flex'; 
+
+  selector.innerHTML = '<h2 style="color:#87ceeb; margin-bottom:20px; font-size: 30px; text-shadow: 2px 2px 0 #000;">Minijuegos</h2>'; 
+
+   
+
+  const btn = document.createElement('button'); 
+
+  btn.innerText = `Zombies vs Plantas`; 
+
+  btn.style.cssText = `padding:15px 20px; font-size:18px; font-weight:bold; cursor:pointer; background:#4A0E4E; border:3px solid #FF0000; color:white; border-radius:10px; transition: transform 0.1s; margin-bottom: 30px;`; 
+
+  btn.onmouseover = () => btn.style.transform = 'scale(1.1)'; 
+
+  btn.onmouseout = () => btn.style.transform = 'scale(1)'; 
+
+   
+
+  btn.onclick = () => { 
+
+      selector.style.display = 'none'; 
+
+      startZombiesVsPlants(); 
+
+      toggleScreen('main-menu-screen', 'game-screen'); 
+
+  }; 
+
+  selector.appendChild(btn); 
+
+ 
+
+  const backBtn = document.createElement('button'); 
+
+  backBtn.innerText = 'Volver al Menú'; 
+
+  backBtn.style.cssText = 'padding:10px 20px; font-size:16px; cursor:pointer; background:#dc143c; border:none; color:white; border-radius:5px; font-weight: bold;'; 
+
+  backBtn.onclick = () => selector.style.display = 'none'; 
+
+  selector.appendChild(backBtn); 
+
+} 
+
+ 
+
+function showLevelSelector() { 
+
+  let selector = document.getElementById('level-selector-overlay'); 
+
+  if (!selector) { 
+
+      selector = document.createElement('div'); 
+
+      selector.id = 'level-selector-overlay'; 
+
+      selector.style.cssText = 'position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.9); z-index:1000; display:flex; flex-direction:column; align-items:center; justify-content:center; color:white;'; 
+
+      document.getElementById('pvz-jsfiddle-replica-container').appendChild(selector); 
+
+  } 
+
+  selector.style.display = 'flex'; 
+
+  selector.innerHTML = '<h2 style="color:gold; margin-bottom:20px; font-size: 30px; text-shadow: 2px 2px 0 #000;">Selecciona un Nivel</h2>'; 
+
+   
+
+  const grid = document.createElement('div'); 
+
+  grid.style.cssText = 'display:flex; gap:15px; margin-bottom: 30px;'; 
+
+   
+
+  for (let i = 1; i <= 5; i++) { 
+
+      const btn = document.createElement('button'); 
+
+      const isLocked = i > maxUnlockedLevel; 
+
+      btn.innerText = isLocked ? `Nivel ${i} 🔒` : `Nivel ${i}`; 
+
+      btn.style.cssText = `padding:15px 20px; font-size:18px; font-weight:bold; cursor:${isLocked ? 'not-allowed' : 'pointer'}; background:${isLocked ? '#555' : '#32cd32'}; border:3px solid ${isLocked ? '#222' : '#006400'}; color:white; border-radius:10px; transition: transform 0.1s;`; 
+
+       
+
+      if(!isLocked) { 
+
+          btn.onmouseover = () => btn.style.transform = 'scale(1.1)'; 
+
+          btn.onmouseout = () => btn.style.transform = 'scale(1)'; 
+
+      } 
+
+ 
+
+      btn.onclick = () => { 
+
+          if (!isLocked) { 
+
+              selector.style.display = 'none'; 
+
+              levelState.currentLevel = i; 
+
+              startLevel(); 
+
+              toggleScreen('main-menu-screen', 'game-screen'); 
+
+          } 
+
+      }; 
+
+      grid.appendChild(btn); 
+
+  } 
+
+  selector.appendChild(grid); 
+
+   
+
+  const backBtn = document.createElement('button'); 
+
+  backBtn.innerText = 'Volver al Menú'; 
+
+  backBtn.style.cssText = 'padding:10px 20px; font-size:16px; cursor:pointer; background:#dc143c; border:none; color:white; border-radius:5px; font-weight: bold;'; 
+
+  backBtn.onclick = () => selector.style.display = 'none'; 
+
+  selector.appendChild(backBtn); 
+
+} 
+
+ 
+
+document.getElementById('lawn-grid-container').addEventListener('mousedown', function(e) { 
+
+  if (!levelState.running) return; 
+
+  const rect = this.getBoundingClientRect(); 
+
+  const x = e.clientX - rect.left; 
+
+  const y = e.clientY - rect.top; 
+
+  const col = Math.floor(x / CELL_W); 
+
+  const row = Math.floor(y / CELL_H); 
+
+   
+
+  if (row >= 0 && row < ROWS && col >= 0 && col < COLS) { 
+
+    if (levelState.isZombiesMode) { 
+
+        if (selectedPlant && col >= 5) {  
+
+            const zData = ZOMBIES[selectedPlant]; 
+
+            if (!zData || sunCounter < zData.cost) return; 
+
+            sunCounter -= zData.cost; 
+
+            levelState.entities.push({ type: 'zombie', name: selectedPlant, r: row, x: (col * CELL_W) + 20, hp: zData.hp, chillTimer: 0 }); 
+
+            selectedPlant = null; 
+
+            updateUI(); 
+
+        } 
+
+    } else { 
+
+        if (isShovelSelected) useShovel(row, col); 
+
+        else if (selectedPlant) tryPlacePlant(row, col); 
+
+    } 
+
+  } 
+
+}); 
+
+ 
+
+function useShovel(r, c) { 
+
+  const index = levelState.entities.findIndex(e => e.type === 'plant' && e.r === r && e.c === c); 
+
+  if (index !== -1) levelState.entities.splice(index, 1);  
+
+  isShovelSelected = false;  
+
+  updateUI(); 
+
+} 
+
+ 
+
+function tryPlacePlant(r, c) { 
+
+  const pData = PLANTS[selectedPlant]; 
+
+  if (!pData || sunCounter < pData.cost || plantCooldowns[selectedPlant] > 0) return;  
+
+  const occupied = levelState.entities.some(e => e.type === 'plant' && e.r === r && e.c === c); 
+
+  if (occupied) return; 
+
+ 
+
+  sunCounter -= pData.cost; 
+
+  plantCooldowns[selectedPlant] = pData.cd;  
+
+ 
+
+  const plant = { type: 'plant', name: selectedPlant, r: r, c: c, hp: pData.hp, timer: 0, pType: selectedPlant }; 
+
+  if (plant.pType === 'PotatoMine') { plant.armed = false; plant.armTimer = 0; } 
+
+   
+
+  levelState.entities.push(plant); 
+
+  selectedPlant = null; 
+
+  updateUI(); 
+
+   
+
+  if (plant.pType === 'CherryBomb') setTimeout(() => explodeCherry(plant), 1000); 
+
+} 
+
+ 
+
+function buildVisualGrid() { 
+
+  const grid = document.getElementById('lawn-visual-grid'); 
+
+  for (let i = 0; i < COLS * ROWS; i++) { 
+
+    const cell = document.createElement('div'); 
+
+    cell.className = 'grid-cell-visual'; 
+
+    grid.appendChild(cell); 
+
+  } 
+
+} 
+
+ 
+
+function startLevel() { 
+
+  levelState.running = true; 
+
+  levelState.isZombiesMode = false; 
+
+  levelState.currentWave = 0; 
+
+  levelState.entities = []; 
+
+  document.getElementById('entities-layer').innerHTML = ''; 
+
+  sunCounter = 50;  
+
+  selectedPlant = null; 
+
+  isShovelSelected = false; 
+
+   
+
+  for (let r = 0; r < ROWS; r++) levelState.entities.push({ type: 'mower', r: r, x: -10, moving: false, hp: 9999 }); 
+
+ 
+
+  plantCooldowns = { 'Peashooter': 0, 'Sunflower': 0, 'Wall-nut': 0, 'CherryBomb': 0, 'Repeater': 0, 'PotatoMine': 0, 'SnowPea': 0 }; 
+
+ 
+
+  plantCardsUnlocked = ['Peashooter', 'Sunflower']; 
+
+  if (levelState.currentLevel >= 2) plantCardsUnlocked.push('Wall-nut');    
+
+  if (levelState.currentLevel >= 3) plantCardsUnlocked.push('PotatoMine'); 
+
+  if (levelState.currentLevel >= 4) plantCardsUnlocked.push('CherryBomb');  
+
+  if (levelState.currentLevel >= 5) plantCardsUnlocked.push('Repeater');    
+
+   
+
+  updateUI(); 
+
+  levelState.loop = setInterval(gameLoop, 1000/60); 
+
+  levelState.sunTimer = setInterval(spawnSun, 8000);  
+
+  setTimeout(nextWave, 5000);  
+
+} 
+
+ 
+
+function startZombiesVsPlants() { 
+
+  levelState.running = true; 
+
+  levelState.isZombiesMode = true; 
+
+  levelState.currentWave = 1; 
+
+  levelState.entities = []; 
+
+  document.getElementById('entities-layer').innerHTML = ''; 
+
+  sunCounter = 150;  
+
+  selectedPlant = null; 
+
+  isShovelSelected = false; 
+
+ 
+
+  for (let r = 0; r < ROWS; r++) levelState.entities.push({ type: 'mower', r: r, x: -10, moving: false, hp: 9999 }); 
+
+ 
+
+  const allowedPlants = ['Peashooter', 'Sunflower', 'Repeater', 'PotatoMine', 'SnowPea']; 
+
+  for (let r = 0; r < ROWS; r++) { 
+
+      let cols = [0, 1, 2, 3, 4].sort(()=>0.5 - Math.random()).slice(0, 4); 
+
+      cols.forEach(c => { 
+
+          const pName = allowedPlants[Math.floor(Math.random() * allowedPlants.length)]; 
+
+          const pData = PLANTS[pName]; 
+
+          const plant = { type: 'plant', name: pName, r: r, c: c, hp: pData.hp, timer: 0, pType: pName }; 
+
+          if (pName === 'PotatoMine') { plant.armed = true; plant.armTimer = 10000; }  
+
+          levelState.entities.push(plant); 
+
+      }); 
+
+  } 
+
+ 
+
+  updateUI(); 
+
+  levelState.loop = setInterval(gameLoop, 1000/60); 
+
+} 
+
+ 
+
+function stopGame() { 
+
+  levelState.running = false; 
+
+  clearInterval(levelState.loop); 
+
+  clearInterval(levelState.sunTimer); 
+
+  clearTimeout(levelState.waveTimer); 
+
+} 
+
+ 
+
+function updateUI() { 
+
+  document.getElementById('sun-count').innerText = sunCounter; 
+
+  document.getElementById('level-wave-counter').innerText = levelState.isZombiesMode ? `MINIJUEGO: Zombies vs Plantas` : `Nivel ${levelState.currentLevel} - Ola ${levelState.currentWave}/3`; 
+
+   
+
+  const picker = document.getElementById('plant-picker-bar'); 
+
+  picker.innerHTML = ''; 
+
+   
+
+  let currentCards = levelState.isZombiesMode ? ['Normal', 'Cone', 'Bucket', 'Football', 'EnragedFootball'] : plantCardsUnlocked; 
+
+ 
+
+  currentCards.forEach(itemName => { 
+
+    let isZCard = levelState.isZombiesMode; 
+
+    const itemData = isZCard ? ZOMBIES[itemName] : PLANTS[itemName]; 
+
+    if(!itemData) return; 
+
+    const isCD = !isZCard && plantCooldowns[itemName] > 0; 
+
+    const canAfford = sunCounter >= itemData.cost; 
+
+     
+
+    const div = document.createElement('div'); 
+
+    div.id = 'card-' + itemName; 
+
+    div.className = `plant-card ${(!canAfford || isCD) ? 'disabled' : ''} ${selectedPlant === itemName ? 'selected' : ''}`; 
+
+    div.style.position = 'relative'; 
+
+    div.style.background = '#654321'; 
+
+    div.innerHTML = ` 
+
+      <div class="entity-visual" style="width:32px; height:32px; background:url(${itemData.img}) no-repeat center center; background-size:contain; margin:auto; border:none;"></div> 
+
+      <div style="font-size:10px; color:white; margin-top:5px; text-shadow: 1px 1px 0 #000;">${itemData.cost}</div> 
+
+      <div id="cd-${itemName}" style="position:absolute; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.7); display:${isCD ? 'flex' : 'none'}; align-items:center; justify-content:center; color:white; font-weight:bold; font-size:16px; pointer-events:none;"></div> 
+
+    `; 
+
+    div.onclick = () => {  
+
+        if(sunCounter >= itemData.cost && (!isCD)) {  
+
+            selectedPlant = itemName;  
+
+            isShovelSelected = false;  
+
+            updateUI();  
+
+        }  
+
+    }; 
+
+    picker.appendChild(div); 
+
+  }); 
+
+ 
+
+  if (!levelState.isZombiesMode) { 
+
+      const shovelDiv = document.createElement('div'); 
+
+      shovelDiv.className = `plant-card ${isShovelSelected ? 'selected' : ''}`; 
+
+      shovelDiv.style.background = '#8B4513';  
+
+      shovelDiv.style.marginTop = 'auto';  
+
+      shovelDiv.innerHTML = `<div class="entity-visual" style="width:32px; height:32px; background:url(${GITHUB_BASE}Shovel.png) no-repeat center center; background-size:contain; margin:auto; border:none;"></div><div style="font-size:9px; color:white; margin-top:5px; text-shadow: 1px 1px 0 #000;">Pala</div>`; 
+
+      shovelDiv.onclick = () => { isShovelSelected = !isShovelSelected; selectedPlant = null; updateUI(); }; 
+
+      picker.appendChild(shovelDiv); 
+
+  } 
+
+} 
+
+ 
+
+function spawnSun() { 
+
+  if(!levelState.running || levelState.isZombiesMode) return; 
+
+  const x = Math.random() * (720 - 40); 
+
+  const sun = document.createElement('div'); 
+
+  sun.className = 'sun-drop sun-visual'; 
+
+  sun.style.width = '40px'; sun.style.height = '40px'; 
+
+  sun.style.left = `${x}px`; sun.style.top = '-40px'; 
+
+  sun.style.background = `url(${GITHUB_BASE}Sun.gif) no-repeat center center`; 
+
+  sun.style.backgroundSize = 'contain'; 
+
+  sun.style.border = 'none'; 
+
+  sun.innerText = ''; 
+
+  let y = -40; 
+
+  const fall = setInterval(() => { 
+
+    if(!levelState.running) return clearInterval(fall); 
+
+    y += 1.5; sun.style.top = `${y}px`; 
+
+    if(y > 500) { clearInterval(fall); setTimeout(()=>sun.remove(), 5000); } 
+
+  }, 16); 
+
+  sun.onmousedown = (e) => { e.stopPropagation(); sunCounter += 50; updateUI(); sun.remove(); clearInterval(fall); }; 
+
+  document.getElementById('lawn-grid-container').appendChild(sun); 
+
+} 
+
+ 
+
+function spawnPlantSun(r, c) { 
+
+  if(!levelState.running) return; 
+
+  const sun = document.createElement('div'); 
+
+  sun.className = 'sun-drop sun-visual'; 
+
+  sun.style.width = '30px'; sun.style.height = '30px';  
+
+  sun.style.left = `${c * CELL_W + 25}px`;  
+
+  sun.style.top = `${r * CELL_H + 25}px`; 
+
+  sun.style.background = `url(${GITHUB_BASE}Sun.gif) no-repeat center center`; 
+
+  sun.style.backgroundSize = 'contain'; 
+
+  sun.style.border = 'none'; 
+
+  sun.innerText = ''; 
+
+  sun.onmousedown = (e) => { e.stopPropagation(); sunCounter += 50; updateUI(); sun.remove(); }; 
+
+  document.getElementById('lawn-grid-container').appendChild(sun); 
+
+  setTimeout(() => sun.remove(), 8000);  
+
+} 
+
+ 
+
+function nextWave() { 
+
+  if(!levelState.running || levelState.isZombiesMode) return; 
+
+  levelState.currentWave++; 
+
+  updateUI(); 
+
+   
+
+  const zList = LEVELS[levelState.currentLevel].z; 
+
+  const count = 5 + (levelState.currentWave * 2);  
+
+   
+
+  const allowedTypesCount = Math.ceil((levelState.currentWave / 3) * zList.length); 
+
+  const currentZList = zList.slice(0, allowedTypesCount); 
+
+   
+
+  for(let i=0; i<count; i++) { 
+
+    setTimeout(() => { 
+
+      if(!levelState.running) return; 
+
+      const zName = currentZList[Math.floor(Math.random() * currentZList.length)]; 
+
+      const zData = ZOMBIES[zName]; 
+
+      const r = Math.floor(Math.random() * ROWS); 
+
+      levelState.entities.push({ type: 'zombie', name: zName, r: r, x: 720, hp: zData.hp, chillTimer: 0 }); 
+
+    }, i * 4000);  
+
+  } 
+
+ 
+
+  if (levelState.currentLevel === 5 && levelState.currentWave === 3) { 
+
+      const randomRow = Math.floor(Math.random() * ROWS); 
+
+      levelState.entities.push({ type: 'zombie', name: 'Boss', r: randomRow, x: 720, hp: ZOMBIES['Boss'].hp, spawnTimer: 0, chillTimer: 0 }); 
+
+  } 
+
+} 
+
+ 
+
+function explodeCherry(plant) { 
+
+  const eLayer = document.getElementById('entities-layer'); 
+
+  const boom = document.createElement('div'); 
+
+  boom.style.position = 'absolute'; 
+
+  boom.style.width = '100px'; 
+
+  boom.style.height = '100px'; 
+
+  boom.style.left = `${plant.c * CELL_W - 25}px`; 
+
+  boom.style.top = `${plant.r * CELL_H - 25}px`; 
+
+  boom.style.background = `url(${GITHUB_BASE}Boom.gif) no-repeat center center`; 
+
+  boom.style.backgroundSize = 'contain'; 
+
+  boom.style.zIndex = '1000'; 
+
+  eLayer.appendChild(boom); 
+
+  setTimeout(()=>boom.remove(), 1000); 
+
+ 
+
+  levelState.entities.forEach(e => { 
+
+    if (e.type === 'zombie' && Math.abs(e.r - plant.r) <= 1 && Math.abs((e.x/CELL_W) - plant.c) <= 1.5) e.hp -= 1200; 
+
+  }); 
+
+  plant.hp = 0; 
+
+} 
+
+ 
+
+function gameLoop() { 
+
+  const layer = document.getElementById('entities-layer'); 
+
+  layer.innerHTML = '';  
+
+  let zombiesAlive = false; 
+
+ 
+
+  if (!levelState.isZombiesMode) { 
+
+      plantCardsUnlocked.forEach(pName => { 
+
+        if (plantCooldowns[pName] > 0) { 
+
+           plantCooldowns[pName] -= 1000/60;  
+
+           const cdEl = document.getElementById('cd-' + pName); 
+
+           if (cdEl) { cdEl.style.display = 'flex'; cdEl.innerText = Math.ceil(plantCooldowns[pName] / 1000) + 's'; } 
+
+           const cardEl = document.getElementById('card-' + pName); 
+
+           if (cardEl) cardEl.classList.add('disabled'); 
+
+        } else { 
+
+           const cdEl = document.getElementById('cd-' + pName); 
+
+           if (cdEl) cdEl.style.display = 'none'; 
+
+           const cardEl = document.getElementById('card-' + pName); 
+
+           if (cardEl) { 
+
+               if (sunCounter >= PLANTS[pName].cost) cardEl.classList.remove('disabled'); 
+
+               else cardEl.classList.add('disabled'); 
+
+           } 
+
+        } 
+
+      }); 
+
+  } 
+
+ 
+
+  for (let i = levelState.entities.length - 1; i >= 0; i--) { 
+
+    let e = levelState.entities[i]; 
+
+     
+
+    if (e.hp <= 0) {  
+
+        if (e.type === 'zombie') { 
+
+            const deadZ = document.createElement('div'); 
+
+            deadZ.className = 'game-entity entity-visual zombie-death'; 
+
+            const zData = ZOMBIES[e.name]; 
+
+            let w = zData.size ? zData.size : 50; 
+
+            let h = zData.size ? zData.size * 1.3 : 65; 
+
+            deadZ.style.cssText = `position:absolute; width:${w}px; height:${h}px; left:${e.x}px; top:${e.r * CELL_H + (CELL_H - h)}px; background:url(${zData.img}) no-repeat center bottom; background-size:contain; border:none; z-index:999;`; 
+
+            layer.appendChild(deadZ); 
+
+            setTimeout(() => deadZ.remove(), 500); 
+
+        } 
+
+         
+
+        if (e.name === 'Boss') { 
+
+            [0, 2, 4].forEach(row => { 
+
+                levelState.entities.push({ type: 'zombie', name: 'EnragedFootball', r: row, x: e.x, hp: ZOMBIES['EnragedFootball'].hp, chillTimer: 0 }); 
+
+            }); 
+
+        } 
+
+        levelState.entities.splice(i, 1);  
+
+        continue;  
+
+    } 
+
+ 
+
+    const div = document.createElement('div'); 
+
+    div.className = 'game-entity entity-visual'; 
+
+ 
+
+    if (e.type === 'zombie') { 
+
+      zombiesAlive = true; 
+
+      const zData = ZOMBIES[e.name]; 
+
+      if(!zData) { levelState.entities.splice(i, 1); continue; }  
+
+ 
+
+      let mower = levelState.entities.find(m => m.type === 'mower' && m.r === e.r && !m.moving); 
+
+      if (mower && e.x <= 40 && e.name !== 'Boss') mower.moving = true; 
+
+       
+
+      if (e.name === 'Boss') { 
+
+          e.spawnTimer = (e.spawnTimer || 0) + 16; 
+
+          if (e.spawnTimer >= 8000) {  
+
+              e.spawnTimer = 0; 
+
+              let possibleRows = [0, 1, 2, 3, 4].sort(() => Math.random() - 0.5);  
+
+              for (let k = 0; k < 3; k++) levelState.entities.push({ type: 'zombie', name: 'Bucket', r: possibleRows[k], x: e.x + 30, hp: ZOMBIES['Bucket'].hp, chillTimer: 0 }); 
+
+          } 
+
+      } 
+
+ 
+
+      let isEating = false; 
+
+       
+
+      if (e.name === 'Boss') { 
+
+          let plantToSmash = levelState.entities.find(p => p.type === 'plant' && p.r === e.r && (e.x - (p.c * CELL_W + 30)) > 30 && (e.x - (p.c * CELL_W + 30)) <= CELL_W + 20); 
+
+          if (plantToSmash) { 
+
+              plantToSmash.hp = 0;  
+
+              const txt = document.createElement('div'); 
+
+              txt.className = 'pumba-text'; txt.innerText = '¡BAM!'; txt.style.left = `${plantToSmash.c * CELL_W}px`; 
+
+              txt.style.top = `${plantToSmash.r * CELL_H}px`; txt.style.color = '#ff4500'; txt.style.fontSize = '20px'; 
+
+              txt.style.fontWeight = 'bold'; 
+
+              layer.appendChild(txt); setTimeout(()=>txt.remove(), 400); 
+
+          } 
+
+      } else { 
+
+          let plantToEat = levelState.entities.find(p => p.type === 'plant' && p.r === e.r && Math.abs(e.x - (p.c * CELL_W + 30)) < 20); 
+
+          if (plantToEat) { 
+
+            isEating = true; 
+
+            plantToEat.hp -= (zData.dmg * 0.05);  
+
+             
+
+            if (Math.random() > 0.8) createParticles(e.x, e.r * CELL_H + CELL_H/2, '#4CAF50', 3);  
+
+             
+
+            if (plantToEat.hp <= 0 && !plantToEat.rewarded) { 
+
+                plantToEat.rewarded = true; 
+
+                if (levelState.isZombiesMode && plantToEat.pType === 'Sunflower') { 
+
+                    sunCounter += 150;  
+
+                    updateUI(); 
+
+                } 
+
+            } 
+
+          } 
+
+      } 
+
+ 
+
+      // === CAÍDA DEL BRAZO Y CAMBIO A ZOMBI NORMAL (Mitad de vida) === 
+
+      if (e.hp <= zData.hp / 2 && !e.lostArm && e.name !== 'Boss') { 
+
+          e.lostArm = true; 
+
+          const arm = document.createElement('div'); 
+
+          arm.className = 'particle';  
+
+          arm.style.cssText = `position:absolute; width:15px; height:25px; left:${e.x + 20}px; top:${e.r * CELL_H + 20}px; background:url(${GITHUB_BASE}ZombieArm.gif) no-repeat center center, #5d7a00; background-size:contain; z-index:999; transition: transform 0.6s, top 0.6s, opacity 0.6s; border-radius: 5px;`; 
+
+          layer.appendChild(arm); 
+
+           
+
+          setTimeout(() => {  
+
+              arm.style.top = (e.r * CELL_H + 60) + 'px';  
+
+              arm.style.transform = 'rotate(120deg) translateX(-10px)'; 
+
+              arm.style.opacity = '0';  
+
+          }, 20); 
+
+          setTimeout(() => arm.remove(), 600); 
+
+      } 
+
+ 
+
+      if (e.chillTimer > 0) { 
+
+          e.chillTimer -= 1000/60; 
+
+          div.style.filter = 'sepia(100%) hue-rotate(180deg) saturate(300%) brightness(80%)'; 
+
+      } else div.style.filter = 'none'; 
+
+       
+
+      if (e.justHit) div.classList.add('damage-flash'); 
+
+ 
+
+      let actualSpeed = e.chillTimer > 0 ? zData.speed / 2 : zData.speed; 
+
+ 
+
+      if (!isEating) e.x -= actualSpeed; 
+
+       
+
+      if (e.x < 0) {  
+
+          stopGame();  
+
+          alert(levelState.isZombiesMode ? "¡GANASTE! Tus zombis se comieron los cerebros." : "¡Los zombis comieron tus cerebros!");  
+
+          toggleScreen('game-screen', 'main-menu-screen'); return;  
+
+      } 
+
+       
+
+      // === SELECCIÓN DINÁMICA DE SPRITE (Comiendo y Sin Brazo) === 
+
+      let currentImg = zData.img; 
+
+      // Si perdió el brazo (y es un zombie básico, cono o cubo), se quita el accesorio y usa las de "Zombie Normal" 
+
+      if (e.lostArm && (e.name === 'Normal' || e.name === 'Cone' || e.name === 'Bucket')) { 
+
+          currentImg = isEating ? ZOMBIES['Normal'].imgLostArmAttack : ZOMBIES['Normal'].imgLostArm; 
+
+      } else { 
+
+          currentImg = isEating ? (zData.imgAttack || zData.img) : zData.img; 
+
+      } 
+
+ 
+
+      const w = zData.size ? zData.size : 50; 
+
+      const h = zData.size ? zData.size * 1.3 : 65;  
+
+      div.style.width = `${w}px`; div.style.height = `${h}px`; 
+
+      div.style.background = `url(${currentImg}) no-repeat center bottom`; 
+
+      div.style.backgroundSize = 'contain'; 
+
+      div.style.border = 'none'; 
+
+      div.innerText = ''; 
+
+      div.style.left = `${e.x}px`; div.style.top = `${e.r * CELL_H + (CELL_H - h)}px`; 
+
+       
+
+    } else if (e.type === 'plant') { 
+
+      const pData = PLANTS[e.pType]; 
+
+      if (!pData) { levelState.entities.splice(i, 1); continue; }  
+
+       
+
+      if (e.pType === 'PotatoMine') { 
+
+          if (!e.armed) { 
+
+              e.armTimer += 16; 
+
+              if (e.armTimer >= 10000) { e.armed = true; }  
+
+          } else { 
+
+              let zHit = levelState.entities.find(z => z.type === 'zombie' && z.r === e.r && Math.abs(z.x - (e.c * CELL_W + 30)) < 30); 
+
+              if (zHit) { 
+
+                  zHit.hp -= pData.dmg; e.hp = 0;  
+
+                  const boom = document.createElement('div'); 
+
+                  boom.style.position = 'absolute'; 
+
+                  boom.style.width = '100px'; 
+
+                  boom.style.height = '100px'; 
+
+                  boom.style.left = `${e.c * CELL_W - 25}px`; 
+
+                  boom.style.top = `${e.r * CELL_H - 25}px`; 
+
+                  boom.style.background = `url(${GITHUB_BASE}PotatoMineBomb.gif) no-repeat center center`; 
+
+                  boom.style.backgroundSize = 'contain'; 
+
+                  boom.style.zIndex = '1000'; 
+
+                  layer.appendChild(boom); 
+
+                  setTimeout(()=>boom.remove(), 1000); 
+
+              } 
+
+          } 
+
+          div.style.width = `48px`; div.style.height = `48px`; 
+
+          div.style.background = `url(${e.armed ? pData.img : GITHUB_BASE + 'PotatoMine1.gif'}) no-repeat center bottom`; 
+
+          div.style.backgroundSize = 'contain'; 
+
+          div.style.border = 'none'; 
+
+          div.innerText = ''; 
+
+          div.style.left = `${e.c * CELL_W + (CELL_W - 48)/2}px`; div.style.top = `${e.r * CELL_H + (CELL_H - 48)/2}px`; 
+
+           
+
+      } else { 
+
+          div.style.width = `48px`; div.style.height = `48px`; 
+
+          div.style.background = `url(${pData.img}) no-repeat center bottom`; 
+
+          div.style.backgroundSize = 'contain'; 
+
+          div.style.border = 'none'; 
+
+          div.innerText = ''; 
+
+          div.style.left = `${e.c * CELL_W + (CELL_W - 48)/2}px`; div.style.top = `${e.r * CELL_H + (CELL_H - 48)/2}px`; 
+
+           
+
+          if (e.pType === 'Peashooter' || e.pType === 'Repeater' || e.pType === 'SnowPea') { 
+
+            e.timer += 16; 
+
+            if (e.timer >= pData.atkRate && levelState.entities.some(z => z.type==='zombie' && z.r === e.r && z.x > e.c * CELL_W)) { 
+
+              e.timer = 0; 
+
+              const projType = e.pType === 'SnowPea' ? 'proj_ice' : 'proj'; 
+
+              levelState.entities.push({ type: projType, r: e.r, x: e.c * CELL_W + 48, dmg: pData.dmg }); 
+
+              if (e.pType === 'Repeater') levelState.entities.push({ type: projType, r: e.r, x: e.c * CELL_W + 20, dmg: pData.dmg });  
+
+            } 
+
+          } else if (e.pType === 'Sunflower') { 
+
+            e.timer += 16; 
+
+            if (e.timer >= pData.atkRate && !levelState.isZombiesMode) { e.timer = 0; spawnPlantSun(e.r, e.c); } 
+
+          } 
+
+      } 
+
+    } else if (e.type === 'proj' || e.type === 'proj_ice') { 
+
+      e.x += 10; 
+
+      div.className = 'game-entity projectile-visual'; 
+
+      div.style.width = '20px'; div.style.height = '20px'; 
+
+       
+
+      const projImg = e.type === 'proj_ice' ? GITHUB_BASE + 'PeaSnow.png' : GITHUB_BASE + 'Pea.png'; 
+
+      div.style.background = `url(${projImg}) no-repeat center center`; 
+
+      div.style.backgroundSize = 'contain'; 
+
+      div.style.border = 'none'; 
+
+      div.style.left = `${e.x}px`; div.style.top = `${e.r * CELL_H + CELL_H/2 - 10}px`; 
+
+       
+
+      let hit = levelState.entities.find(z => z.type === 'zombie' && z.r === e.r && Math.abs(z.x - e.x) < 24); 
+
+      if(hit) {  
+
+          hit.hp -= e.dmg;  
+
+          hit.justHit = true;  
+
+          setTimeout(() => { hit.justHit = false; }, 100); 
+
+          createParticles(e.x, e.r * CELL_H + CELL_H/2, '#5d7a00', 4); 
+
+          if(e.type === 'proj_ice') hit.chillTimer = 4000; 
+
+          e.hp = 0;  
+
+      } 
+
+      if(e.x > 720) e.hp = 0; 
+
+       
+
+    } else if (e.type === 'mower') { 
+
+      if (e.moving) { 
+
+          e.x += 15; 
+
+          levelState.entities.forEach(z => { if (z.type === 'zombie' && z.name !== 'Boss' && z.r === e.r && Math.abs(z.x - e.x) < 30) z.hp = 0; }); 
+
+          if (e.x > 800) e.hp = 0;  
+
+      } 
+
+      div.style.width = '55px'; div.style.height = '45px'; 
+
+      div.style.background = `url(${GITHUB_BASE}LawnMower.png) no-repeat center center`; 
+
+      div.style.backgroundSize = 'contain'; 
+
+      div.style.border = 'none'; 
+
+      div.innerText = ''; 
+
+      div.style.left = `${e.x}px`; div.style.top = `${e.r * CELL_H + (CELL_H - 45)/2 + 10}px`; 
+
+    } 
+
+    layer.appendChild(div); 
+
+  } 
+
+ 
+
+  if (levelState.isZombiesMode) { 
+
+      if (!zombiesAlive && sunCounter < 50) { 
+
+          stopGame(); alert("¡Te quedaste sin soles y sin zombis! Fin del juego."); toggleScreen('game-screen', 'main-menu-screen'); return; 
+
+      } 
+
+  } else { 
+
+      if(!zombiesAlive && !levelState.waveTimer && levelState.currentWave > 0) { 
+
+        if(levelState.currentWave >= LEVELS[levelState.currentLevel].waves) { 
+
+          if(levelState.currentLevel >= 5) {  
+
+              stopGame(); toggleScreen('game-screen', 'win-screen');  
+
+          } else { 
+
+              stopGame(); alert(`¡Nivel ${levelState.currentLevel} Completado!`);  
+
+              if (maxUnlockedLevel === levelState.currentLevel) maxUnlockedLevel++;  
+
+              toggleScreen('game-screen', 'main-menu-screen'); showLevelSelector();  
+
+          } 
+
+        } else { 
+
+          levelState.waveTimer = setTimeout(() => { levelState.waveTimer = null; nextWave(); }, 6000); 
+
+        } 
+
+      } 
+
+  } 
+
+} 
+
+ 
+
+function updateAlmanac() { 
+
+  const grid = document.getElementById('almanac-plant-grid'); 
+
+  grid.innerHTML = ''; 
+
+  Object.keys(PLANTS).forEach(k => { 
+
+    const p = PLANTS[k]; 
+
+    const btn = document.createElement('button'); 
+
+    btn.innerHTML = p.label; btn.style.background = '#32cd32'; btn.style.padding = '10px'; btn.style.fontWeight='bold'; 
+
+    btn.onclick = () => { 
+
+      document.getElementById('almanac-detail-visual').style.background = `url(${p.img}) no-repeat center center`; 
+
+      document.getElementById('almanac-detail-visual').style.backgroundSize = 'contain'; 
+
+      document.getElementById('almanac-detail-visual').style.border = 'none'; 
+
+      document.getElementById('almanac-detail-visual').innerText = ''; 
+
+      document.getElementById('almanac-detail-name').innerText = k === 'CherryBomb' ? 'Petacereza' : (k === 'Wall-nut' ? 'Nuez' : (k==='Sunflower'?'Girasol': (k==='Repeater'?'Repetidora': (k==='PotatoMine'?'Patatapum': (k==='SnowPea'?'Hielaguisantes':'Lanzaguisantes'))))); 
+
+      document.getElementById('almanac-detail-desc').innerText = k === 'Sunflower' ? "Los Girasoles son esenciales para producir sol extra." : (k === 'PotatoMine' ? "Tarda 10 segundos en armarse. Explota al contacto." : `Costo: ${p.cost} soles. \nRecarga: ${p.cd / 1000}s`); 
+
+    }; 
+
+    grid.appendChild(btn); 
+
+  }); 
+
+} 
+
+</script> 
+
+ 
+
+</body> 
+
+</html> 
